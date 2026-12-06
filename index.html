@@ -19,6 +19,7 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;margin:0;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
+@media (max-width:500px) and (pointer:coarse){html,body{background:#F6F6F7}}   /* 폰: 맨 위 상태 표시줄 뒤도 처음부터 헤더 색 (홈 화면 앱은 첫 화면 색을 씀) */
 body{background:var(--page);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo","Pretendard",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
 
 .phone{--sent:#686868;--recv:#E9E9EB;--sys:#909093;--tint:#737373;--nav:#F1F1F2;
@@ -203,6 +204,7 @@ const CHEER_ROOM = 30;       // 응원이 걸린 말풍선 아래로 벌어지�
 const WAIT_X = 222;          // 내 쪽으로 돌아오는 실에서 기다림이 앉는 자리 (x)
 const RET_ROOM = 44;         // 내 쪽으로 돌아오는 실 아래로 벌어지는 간격 (px)
 const PAIR_GAP = 70;         // 손잡은 응원·기다림이 내려앉을 자리 (매듭 아래로 벌어지는 간격, px)
+const SPRING = { period: 340, decay: 170, time: 800 };   // 당겼다 놓을 때 튕기며 돌아가는 움직임: 한 번 흔들리는 시간 / 잦아드는 빠르기 / 다 멈추고 시작하기까지 (ms)
 const MIN_H = 720;           // 폰 화면 높이(375 폭 기준)가 이보다 낮으면 전체를 줄여서 처음 대화가 잘리지 않게
 const IDLE_BACK = 90000;     // 던질 차례에 아무도 안 던지면 이만큼(ms) 뒤 응원·기다림이 사라지고 되감겨 처음 화면으로 (60000 = 60초)
 const TOSS_AUTO = 0;         // 스스로 날아가지 않음 — 관객이 던질 때까지 기다림 (숫자를 넣으면 그만큼 뒤 자동)
@@ -1084,10 +1086,10 @@ const dangleD = (T, E, sway) => 'M' + T.x + ' ' + T.y + ' C' + (T.x + 3) + ' ' +
 async function idle(alive, msgs, line, hatch, needle, clump){
   const tip = () => emerge(msgs);
   const toLocal = e => { const c = chat.getBoundingClientRect(); return { x: (e.clientX - c.left) / SCALE, y: (e.clientY - c.top) / SCALE + chat.scrollTop }; };
-  let drag = null, end = null, pulled = false, armed = false, auto = null, unwound = 0, held = null;
-  const down = e => { if (!end) return; const p = toLocal(e); if (Math.hypot(p.x - end.x, p.y - end.y) < 44) { drag = p; e.preventDefault(); } };
+  let drag = null, end = null, pulled = false, armed = false, auto = null, unwound = 0, held = null, spring = null;
+  const down = e => { if (!end || held) return; const p = toLocal(e); if (Math.hypot(p.x - end.x, p.y - end.y) < 44) { drag = p; spring = null; e.preventDefault(); } };
   const move = e => { if (drag) drag = toLocal(e); };
-  const up = () => { if (drag && armed) { pulled = true; held = end; } drag = null; armed = false; };   // 놓은 자리를 그대로 기억 (놓는 순간 바늘이 제자리로 튀지 않게)   // 충분히 당긴 뒤 손을 놓으면 시작
+  const up = () => { if (drag) spring = { t0: performance.now(), from: { ...end }, go: armed }; drag = null; armed = false; };   // 놓으면 원래 늘어진 자리로 통통 튕기며 돌아감 → 충분히 당겼으면 그다음 시작   // 충분히 당긴 뒤 손을 놓으면 시작
   phone.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   line.setAttribute('stroke-dasharray', '');
   hint(HINT.pull);
@@ -1100,6 +1102,11 @@ async function idle(alive, msgs, line, hatch, needle, clump){
     const rest = { x: T.x - INWARD + Math.sin(t * 1.1) * 9, y: T.y + DROP + Math.sin(t * 1.7) * 3 + tug * 9 };
     let E = rest;
     if (held) E = held;
+    else if (spring) {                                   // 놓은 자리에서 제자리로: 지나쳤다 돌아오기를 몇 번, 점점 잦아들며
+      const st = (now - spring.t0) / 1000, a = Math.exp(-st * 1000 / SPRING.decay) * Math.cos(2 * Math.PI * st * 1000 / SPRING.period);
+      E = { x: rest.x + (spring.from.x - rest.x) * a, y: rest.y + (spring.from.y - rest.y) * a };
+      if (st * 1000 >= SPRING.time) { if (spring.go) { held = E; pulled = true; } spring = null; }
+    }
     else if (drag) {
       const dx = drag.x - T.x, dy = drag.y - T.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, (DROP + 60) / d);
       E = { x: T.x + dx * k, y: T.y + dy * k };
@@ -1112,7 +1119,7 @@ async function idle(alive, msgs, line, hatch, needle, clump){
     }
     end = E;
     const sway = Math.sin(t * 1.5 + 1.2) * 6;
-    unwound = drag || held ? Math.max(unwound, Math.min(1, Math.hypot(E.x - rest.x, E.y - rest.y) / 90)) : Math.max(0, unwound - .02);   // 당긴 만큼 풀리고, 놓으면 살짝 다시 엉킴
+    unwound = drag || held || spring ? Math.max(unwound, Math.min(1, Math.hypot(E.x - rest.x, E.y - rest.y) / 90)) : Math.max(0, unwound - .02);   // 당긴 만큼 풀리고, 놓으면 살짝 다시 엉킴
     const TP = tanglePts(T, unwound, t);
     const len = setPath(line, tangleD(T, E, unwound, t, sway, TP)).total;
     drawClump(clump, T, TP);
