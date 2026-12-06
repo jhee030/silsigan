@@ -1459,6 +1459,7 @@ function fit(){
     phone.style.height = (innerHeight / s) + 'px';
     phone.style.left = left + 'px';
     phone.style.transform = 'scale(' + s + ')';
+    document.documentElement.style.background = '#F6F6F7';      // 맨 위 상태 표시줄(시계·배터리) 뒤도 헤더와 같은 색으로
     document.body.style.background = left > .5 ? 'linear-gradient(#F6F6F7 0 ' + nav + 'px, #B2B2B2 ' + nav + 'px ' + (nav + .5) + 'px, #fff 0)' : '';   // 양옆 빈자리도 헤더·배경색으로 이어지게
   } else {
     phone.style.height = '';
