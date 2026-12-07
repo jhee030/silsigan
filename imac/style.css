@@ -1,0 +1,6 @@
+/* 1920×1080 무대 하나를 창에 맞춰 키우고 줄임 (lib/stage.js). 색은 config.js에서 CSS 변수로 넣어 줌 */
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--band, #1E191B); }
+body { -webkit-user-select: none; user-select: none; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+#stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 50% 50%; background: var(--bg, #2A2326); overflow: hidden; }
+#cv { position: absolute; inset: 0; display: block; }
+#ui { position: absolute; inset: 0; pointer-events: none; }
